@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Skyline — Flight Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#080b12;--bg2:#0c1018;--surface:#0f1420;--surface2:#141928;
+  --border:#1a2035;--border2:#222a40;
+  --text:#dde3f5;--text2:#9aa5c8;--muted:#4a5578;
+  --accent:#4a80ff;--accent2:#7aa3ff;
+  --green:#1fcf74;--yellow:#f0c040;--red:#ff3d5a;--orange:#ff8c3a;
+  --mono:'DM Mono',monospace;--sans:'Syne',sans-serif;
+  --r:16px;--rs:10px;
+}
+html,body{min-height:100vh;background:var(--bg);color:var(--text);font-family:var(--sans)}
+body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(ellipse 60% 40% at 50% 0%,rgba(74,128,255,.1),transparent 60%),
+             radial-gradient(ellipse 30% 25% at 85% 75%,rgba(74,128,255,.06),transparent 50%)}
+body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:url("data:image/svg+xml,%3Csvg width='50' height='50' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0h50v.4H0zM0 0h.4v50H0z' fill='%23fff' fill-opacity='0.013'/%3E%3C/svg%3E")}
+
+#app{position:relative;z-index:1;display:flex;flex-direction:column;min-height:100vh}
+
+/* NAV */
+.nav{position:sticky;top:0;z-index:200;display:flex;align-items:center;gap:0;
+  padding:0 24px;height:58px;background:rgba(8,11,18,.93);
+  backdrop-filter:blur(24px);border-bottom:1px solid var(--border)}
+.nav-logo{font-size:17px;font-weight:800;letter-spacing:-.3px;white-space:nowrap;margin-right:28px}
+.nav-logo span{color:var(--accent)}
+.nav-tabs{display:flex;gap:2px;flex:1}
+.tab-btn{position:relative;display:flex;align-items:center;gap:6px;padding:8px 13px;
+  background:none;border:none;border-radius:8px;color:var(--muted);
+  font-family:var(--sans);font-size:13px;font-weight:600;cursor:pointer;transition:all .2s;white-space:nowrap}
+.tab-btn:hover{color:var(--text2);background:var(--surface)}
+.tab-btn.active{color:var(--text);background:var(--surface2)}
+.tab-btn.active::after{content:'';position:absolute;bottom:-1px;left:50%;transform:translateX(-50%);
+  width:55%;height:2px;background:var(--accent);border-radius:2px}
+.tab-icon{font-size:14px}
+.tab-badge{background:var(--accent);color:#fff;font-family:var(--mono);font-size:10px;
+  padding:1px 6px;border-radius:100px;display:none}
+.tab-badge.show{display:block}
+.nav-right{display:flex;gap:6px;margin-left:8px}
+.icon-btn{background:none;border:none;font-size:17px;cursor:pointer;padding:7px;
+  border-radius:8px;opacity:.5;transition:all .2s;color:var(--text)}
+.icon-btn:hover{opacity:1;background:var(--surface)}
+.icon-btn.active-notif{opacity:1;color:var(--green)}
+
+/* SETTINGS PANEL */
+.settings-panel{background:var(--surface);border-bottom:1px solid var(--border);
+  padding:18px 28px;display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end}
+.settings-panel.hidden{display:none}
+.sg{display:flex;flex-direction:column;gap:7px}
+.sg-label{font-family:var(--mono);font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1.5px}
+.key-input{background:var(--surface2);border:1px solid var(--border2);border-radius:8px;
+  padding:8px 12px;color:var(--text);font-family:var(--mono);font-size:12px;
+  width:300px;outline:none;transition:border-color .2s}
+.key-input:focus{border-color:var(--accent)}
+.seg{display:flex;background:var(--surface2);border-radius:8px;border:1px solid var(--border2);overflow:hidden}
+.seg-btn{padding:6px 14px;background:none;border:none;color:var(--muted);
+  font-family:var(--mono);font-size:11px;cursor:pointer;transition:all .2s}
+.seg-btn.active{background:var(--accent);color:#fff}
+.sml-btn{background:var(--surface2);border:1px solid var(--border2);border-radius:8px;
+  padding:7px 13px;color:var(--text2);font-family:var(--mono);font-size:11px;cursor:pointer;transition:all .2s}
+.sml-btn:hover{border-color:var(--accent);color:var(--accent2)}
+.sml-btn.granted{color:var(--green);border-color:rgba(31,207,116,.3)}
+
+/* MAIN */
+#main{flex:1;max-width:980px;margin:0 auto;width:100%;padding:28px 22px 80px}
+
+/* SEARCH */
+.search-bar{display:flex;gap:10px;align-items:stretch;margin-bottom:10px}
+.sf{flex:1;position:relative}
+.sf-icon{position:absolute;left:16px;top:50%;transform:translateY(-50%);
+  font-size:16px;color:var(--muted);pointer-events:none}
+.sf input{width:100%;background:var(--surface);border:1px solid var(--border2);
+  border-radius:var(--r);padding:15px 15px 15px 44px;color:var(--text);
+  font-family:var(--sans);font-size:22px;font-weight:800;letter-spacing:2px;text-transform:uppercase;
+  outline:none;transition:border-color .2s,background .2s}
+.sf input:focus{border-color:var(--accent);background:var(--surface2)}
+.sf input::placeholder{color:var(--muted);font-weight:500;font-size:14px;letter-spacing:0;text-transform:none}
+.dp{background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);
+  padding:0 18px;color:var(--text);font-family:var(--mono);font-size:13px;
+  outline:none;cursor:pointer;min-width:168px;transition:border-color .2s;color-scheme:dark}
+.dp:focus{border-color:var(--accent)}
+.sbtn{background:var(--accent);border:none;border-radius:var(--r);padding:0 28px;
+  color:#fff;font-family:var(--sans);font-size:15px;font-weight:700;cursor:pointer;
+  transition:all .2s;white-space:nowrap}
+.sbtn:hover{background:var(--accent2)}
+.sbtn:active{transform:scale(.97)}
+.search-tip{font-family:var(--mono);font-size:10px;color:var(--muted);margin-bottom:24px}
+
+/* STATES */
+.empty-state{text-align:center;padding:90px 24px}
+.es-icon{font-size:54px;margin-bottom:18px;opacity:.5}
+.es-title{font-size:20px;font-weight:700;margin-bottom:7px;opacity:.7}
+.es-sub{font-family:var(--mono);font-size:12px;color:var(--muted);max-width:300px;margin:0 auto;line-height:1.6}
+.loading{text-align:center;padding:80px 24px}
+.spinner{width:38px;height:38px;margin:0 auto 22px;border:2px solid var(--border2);
+  border-top-color:var(--accent);border-radius:50%;animation:spin .75s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ld-title{font-size:17px;font-weight:700;margin-bottom:5px}
+.ld-sub{font-family:var(--mono);font-size:11px;color:var(--muted)}
+
+/* ERROR */
+.err-card{background:rgba(255,61,90,.06);border:1px solid rgba(255,61,90,.2);
+  border-radius:var(--r);padding:32px;text-align:center;animation:fu .3s ease}
+.err-icon{font-size:34px;margin-bottom:12px}
+.err-title{font-size:17px;font-weight:700;margin-bottom:5px}
+.err-msg{font-family:var(--mono);font-size:11px;color:var(--muted);max-width:420px;margin:0 auto;line-height:1.6}
+@keyframes fu{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+
+/* STATUS PILLS */
+.pill{display:inline-flex;align-items:center;gap:7px;padding:5px 13px;border-radius:100px;
+  font-family:var(--mono);font-size:10px;font-weight:500;letter-spacing:.8px;text-transform:uppercase;flex-shrink:0}
+.pdot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.pill.green{background:rgba(31,207,116,.1);color:var(--green)}
+.pill.green .pdot{background:var(--green);animation:pg 2s infinite}
+.pill.yellow{background:rgba(240,192,64,.1);color:var(--yellow)}
+.pill.yellow .pdot{background:var(--yellow)}
+.pill.red{background:rgba(255,61,90,.1);color:var(--red)}
+.pill.red .pdot{background:var(--red)}
+.pill.blue{background:rgba(74,128,255,.1);color:var(--accent2)}
+.pill.blue .pdot{background:var(--accent2);animation:pb 2s infinite}
+.pill.gray{background:rgba(74,85,120,.15);color:var(--muted)}
+.pill.gray .pdot{background:var(--muted)}
+.pill.orange{background:rgba(255,140,58,.1);color:var(--orange)}
+.pill.orange .pdot{background:var(--orange)}
+@keyframes pg{0%,100%{box-shadow:0 0 0 0 rgba(31,207,116,.5)}50%{box-shadow:0 0 0 5px rgba(31,207,116,0)}}
+@keyframes pb{0%,100%{box-shadow:0 0 0 0 rgba(74,128,255,.5)}50%{box-shadow:0 0 0 5px rgba(74,128,255,0)}}
+
+/* ═══ FLIGHT CARD ═══ */
+.flight-card{background:var(--surface);border:1px solid var(--border2);
+  border-radius:var(--r);overflow:hidden;animation:fu .4s ease}
+
+/* Header */
+.fc-hdr{padding:18px 22px;display:flex;align-items:center;justify-content:space-between;
+  border-bottom:1px solid var(--border);gap:10px;flex-wrap:wrap}
+.fc-hdr-left{display:flex;align-items:center;gap:12px}
+.airline-badge{width:42px;height:42px;border-radius:10px;background:var(--surface2);
+  border:1px solid var(--border2);display:flex;align-items:center;justify-content:center;
+  font-size:18px;flex-shrink:0}
+.fc-num{font-size:23px;font-weight:800;letter-spacing:-.3px}
+.fc-aname{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:2px}
+.fc-hdr-right{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.date-chip{font-family:var(--mono);font-size:10px;color:var(--muted);background:var(--surface2);
+  padding:4px 10px;border-radius:6px;border:1px solid var(--border)}
+
+/* Route */
+.fc-route{display:grid;grid-template-columns:1fr 130px 1fr;
+  padding:26px 22px;border-bottom:1px solid var(--border)}
+.rc{min-width:0}
+.rc.right{text-align:right}
+.iata{font-size:56px;font-weight:800;letter-spacing:-3px;line-height:1}
+.apt-name{font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;
+  letter-spacing:.8px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.apt-country{font-family:var(--mono);font-size:9px;color:var(--muted);opacity:.5}
+.tblock{margin-top:18px}
+.tlabel{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:3px}
+.tsched{font-family:var(--mono);font-size:28px;font-weight:500;letter-spacing:-1px;line-height:1}
+.tactual{font-family:var(--mono);font-size:11px;margin-top:3px}
+.tactual.late{color:var(--yellow)}
+.tactual.early{color:var(--accent2)}
+.tactual.ontime{color:var(--green)}
+.tgblock{margin-top:12px}
+.tgi{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:3px}
+.tgi strong{color:var(--text);font-weight:500}
+
+/* Route middle */
+.rm{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:20px 8px}
+.rm-graphic{width:100%;display:flex;align-items:center}
+.rm-line{flex:1;height:1px;background:linear-gradient(90deg,var(--border2),var(--accent),var(--border2))}
+.rm-plane{font-size:18px;color:var(--accent);filter:drop-shadow(0 0 8px rgba(74,128,255,.7))}
+.rm-dur{font-family:var(--mono);font-size:10px;color:var(--muted);text-align:center}
+.rm-dist{font-family:var(--mono);font-size:9px;color:var(--muted);opacity:.6;text-align:center}
+
+/* DELAY BANNER */
+.delay-banner{margin:0 22px 16px;background:rgba(240,192,64,.07);
+  border:1px solid rgba(240,192,64,.25);border-radius:var(--rs);padding:11px 14px;
+  display:flex;gap:9px;align-items:center;font-family:var(--mono);font-size:12px;color:var(--yellow)}
+
+/* MAP */
+.fc-map-wrap{border-bottom:1px solid var(--border)}
+.fc-map{height:270px;width:100%}
+.fc-map .leaflet-container{background:#060810}
+.leaflet-tile-pane{filter:brightness(.9) contrast(1.1)}
+
+/* PROGRESS */
+.fc-prog{padding:18px 22px;border-bottom:1px solid var(--border)}
+.prog-meta{display:flex;justify-content:space-between;margin-bottom:8px}
+.prog-lbl{font-family:var(--mono);font-size:10px;color:var(--muted)}
+.prog-val{font-family:var(--mono);font-size:10px;color:var(--text2)}
+.prog-track{height:4px;background:var(--border2);border-radius:2px;overflow:visible;position:relative}
+.prog-fill{height:100%;background:linear-gradient(90deg,#3d6aff,#7aa3ff);border-radius:2px;
+  position:relative;transition:width 1.5s ease}
+.prog-fill::after{content:'✈';position:absolute;right:-8px;top:50%;transform:translateY(-50%);
+  font-size:13px;filter:drop-shadow(0 0 4px rgba(74,128,255,.8))}
+.prog-times{display:flex;justify-content:space-between;margin-top:6px}
+.prog-t{font-family:var(--mono);font-size:9px;color:var(--muted)}
+
+/* WEATHER */
+.fc-weather{padding:18px 22px;border-bottom:1px solid var(--border)}
+.sec-lbl{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1.5px;
+  text-transform:uppercase;margin-bottom:12px}
+.weather-row{display:flex;gap:10px;align-items:center}
+.wcard{flex:1;background:var(--surface2);border:1px solid var(--border);
+  border-radius:var(--rs);padding:14px 16px;display:flex;gap:12px;align-items:center;min-width:0}
+.wicon{font-size:30px;flex-shrink:0}
+.winfo{flex:1;min-width:0}
+.wapt{font-family:var(--mono);font-size:9px;color:var(--muted);margin-bottom:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wtemp{font-size:22px;font-weight:700;line-height:1}
+.wdesc{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:2px}
+.wwind{font-family:var(--mono);font-size:9px;color:var(--muted);margin-top:3px}
+.warr{color:var(--muted);font-size:18px;flex-shrink:0}
+
+/* LIVE DATA */
+.fc-live{padding:18px 22px;border-bottom:1px solid var(--border)}
+.live-row{display:flex;gap:20px;flex-wrap:wrap}
+.li{}
+.li-lbl{font-family:var(--mono);font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:4px}
+.li-val{font-family:var(--mono);font-size:16px;font-weight:500;color:var(--accent2)}
+.li-unit{font-size:10px;color:var(--muted);margin-left:2px}
+
+/* AIRCRAFT */
+.fc-aircraft{padding:18px 22px;border-bottom:1px solid var(--border)}
+.dg{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px}
+.di{}
+.di-lbl{font-family:var(--mono);font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:4px}
+.di-val{font-size:14px;font-weight:600}
+.di-val.mono{font-family:var(--mono);font-size:13px}
+.di-val.accent{color:var(--accent2)}
+.di-val.green{color:var(--green)}
+.di-val.muted{color:var(--muted)}
+
+/* INBOUND */
+.fc-inbound{padding:16px 22px;border-bottom:1px solid var(--border);
+  display:flex;gap:12px;align-items:center}
+.inb-icon{font-size:16px;color:var(--muted)}
+.inb-text{font-family:var(--mono);font-size:12px;color:var(--muted);line-height:1.5}
+.inb-text strong{color:var(--text2)}
+
+/* ACTIONS */
+.fc-actions{padding:14px 22px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.ag{display:flex;gap:7px;flex-wrap:wrap}
+.btn{padding:8px 16px;border-radius:8px;border:1px solid var(--border2);
+  font-family:var(--sans);font-size:12px;font-weight:600;cursor:pointer;transition:all .2s}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn-primary:hover{background:var(--accent2)}
+.btn-sec{background:var(--surface2);color:var(--text2)}
+.btn-sec:hover{border-color:var(--accent);color:var(--text)}
+.btn-ghost{background:none;color:var(--muted);border-color:transparent}
+.btn-ghost:hover{color:var(--text2);background:var(--surface2)}
+.btn-danger{background:none;color:var(--red);border-color:rgba(255,61,90,.3)}
+.btn-danger:hover{background:rgba(255,61,90,.1)}
+.fc-updated{font-family:var(--mono);font-size:9px;color:var(--muted)}
+
+/* ═══ MY FLIGHTS ═══ */
+.tab-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:22px;gap:12px;flex-wrap:wrap}
+.th-left{}
+.th-title{font-size:22px;font-weight:800}
+.th-sub{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:3px}
+.flights-list{display:flex;flex-direction:column;gap:10px}
+.sf-item{background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);
+  padding:16px 18px;cursor:pointer;transition:all .2s;
+  display:flex;align-items:center;gap:14px}
+.sf-item:hover{border-color:var(--border2);background:var(--surface2)}
+.sf-badge{width:38px;height:38px;border-radius:9px;background:var(--surface2);
+  border:1px solid var(--border);display:flex;align-items:center;justify-content:center;
+  font-size:16px;flex-shrink:0}
+.sf-route{flex:1;min-width:0}
+.sf-num{font-size:17px;font-weight:800}
+.sf-apts{font-family:var(--mono);font-size:12px;color:var(--text2);margin-top:1px}
+.sf-date{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:2px}
+.sf-time{text-align:right;flex-shrink:0}
+.sf-dep{font-family:var(--mono);font-size:19px;font-weight:500}
+.sf-arr{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:2px}
+.sf-del{background:none;border:none;color:var(--muted);cursor:pointer;font-size:15px;
+  padding:4px;border-radius:6px;transition:color .2s;flex-shrink:0}
+.sf-del:hover{color:var(--red)}
+.refresh-note{font-family:var(--mono);font-size:9px;color:var(--muted);margin-top:14px;text-align:right}
+.expanded-card{margin-top:10px;margin-bottom:4px}
+
+/* ═══ HISTORY ═══ */
+.hist-summary{background:var(--surface);border:1px solid var(--border2);
+  border-radius:var(--r);padding:18px 22px;display:flex;gap:28px;flex-wrap:wrap;margin-bottom:22px}
+.hs-stat{}
+.hs-num{font-size:26px;font-weight:800}
+.hs-num.accent{color:var(--accent2)}
+.hs-lbl{font-family:var(--mono);font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-top:2px}
+.hist-list{display:flex;flex-direction:column;gap:7px}
+.hi{background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--rs);padding:13px 16px;display:flex;align-items:center;gap:12px}
+.hi-date{font-family:var(--mono);font-size:10px;color:var(--muted);width:70px;flex-shrink:0}
+.hi-route{flex:1;font-weight:700;font-size:15px;min-width:0}
+.hi-aline{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:1px}
+.hi-meta{font-family:var(--mono);font-size:11px;color:var(--text2);flex-shrink:0;text-align:right}
+.hi-meta span{display:block;font-size:9px;color:var(--muted);margin-top:1px}
+.hi-del{background:none;border:none;color:var(--muted);cursor:pointer;font-size:13px;
+  padding:4px;transition:color .2s;flex-shrink:0}
+.hi-del:hover{color:var(--red)}
+
+/* ═══ STATS ═══ */
+.stats-big{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:10px;margin-bottom:24px}
+.stat-card{background:var(--surface);border:1px solid var(--border2);
+  border-radius:var(--rs);padding:18px}
+.stat-num{font-size:30px;font-weight:800;line-height:1}
+.stat-num.accent{color:var(--accent2)}
+.stat-num.green{color:var(--green)}
+.stat-lbl{font-family:var(--mono);font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-top:5px}
+.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.stats-card{background:var(--surface);border:1px solid var(--border2);
+  border-radius:var(--r);padding:18px}
+.stats-card.full{grid-column:1/-1}
+.sct{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1.5px;
+  text-transform:uppercase;margin-bottom:14px}
+.top-list{display:flex;flex-direction:column;gap:9px}
+.top-item{display:flex;align-items:center;gap:10px}
+.top-rank{font-family:var(--mono);font-size:11px;color:var(--muted);width:18px;flex-shrink:0}
+.top-lbl{flex:1;font-size:13px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top-cnt{font-family:var(--mono);font-size:11px;color:var(--muted);flex-shrink:0}
+.top-bw{width:80px;height:3px;background:var(--border2);border-radius:2px;overflow:hidden;flex-shrink:0}
+.top-b{height:100%;background:var(--accent);border-radius:2px}
+.stats-map{height:280px;border-radius:10px;overflow:hidden}
+.monthly-chart{width:100%;overflow-x:auto}
+.monthly-chart svg{min-width:360px;width:100%}
+.no-data{font-family:var(--mono);font-size:12px;color:var(--muted);text-align:center;
+  padding:30px;opacity:.6}
+
+/* TOAST */
+.toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(60px);
+  background:var(--surface2);border:1px solid var(--border2);padding:11px 22px;
+  border-radius:100px;font-family:var(--mono);font-size:12px;color:var(--text);
+  z-index:999;transition:transform .3s ease;pointer-events:none}
+.toast.show{transform:translateX(-50%) translateY(0)}
+
+/* RESPONSIVE */
+@media(max-width:700px){
+  .nav{padding:0 12px}
+  .nav-logo{display:none}
+  .tab-label{display:none}
+  .tab-btn{padding:8px 10px}
+  .fc-route{grid-template-columns:1fr 70px 1fr}
+  .iata{font-size:36px}
+  .tsched{font-size:21px}
+  .search-bar{flex-wrap:wrap}
+  .dp{width:100%;height:50px;order:2}
+  .sbtn{width:100%;height:50px;order:3}
+  .stats-grid{grid-template-columns:1fr}
+  .stats-card.full{grid-column:1}
+  #main{padding:18px 12px 60px}
+  .hist-summary{gap:18px}
+  .weather-row{flex-direction:column}
+  .warr{transform:rotate(90deg)}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <nav class="nav">
+    <div class="nav-logo">Sky<span>line</span></div>
+    <div class="nav-tabs" id="navTabs">
+      <button class="tab-btn active" data-tab="search" onclick="setTab('search')"><span class="tab-icon">🔍</span><span class="tab-label">Search</span></button>
+      <button class="tab-btn" data-tab="flights" onclick="setTab('flights')"><span class="tab-icon">✈️</span><span class="tab-label">My Flights</span><span class="tab-badge" id="savedBadge"></span></button>
+      <button class="tab-btn" data-tab="history" onclick="setTab('history')"><span class="tab-icon">🕐</span><span class="tab-label">History</span></button>
+      <button class="tab-btn" data-tab="stats" onclick="setTab('stats')"><span class="tab-icon">📊</span><span class="tab-label">Stats</span></button>
+    </div>
+    <div class="nav-right">
+      <button class="icon-btn" id="notifBtn" onclick="toggleNotif()" title="Notifications">🔔</button>
+      <button class="icon-btn" onclick="toggleSettings()" title="Settings">⚙️</button>
+    </div>
+  </nav>
+
+  <div class="settings-panel hidden" id="settingsPanel">
+    <div class="sg">
+      <div class="sg-label">RapidAPI Key (AeroDataBox)</div>
+      <input class="key-input" type="password" id="apiKey" placeholder="Paste your RapidAPI key…" oninput="saveKey(this.value)" autocomplete="off">
+    </div>
+    <div class="sg">
+      <div class="sg-label">Distance Units</div>
+      <div class="seg">
+        <button class="seg-btn active" id="seg-km" onclick="setUnits('km')">km</button>
+        <button class="seg-btn" id="seg-mi" onclick="setUnits('mi')">mi</button>
+      </div>
+    </div>
+    <div class="sg">
+      <div class="sg-label">Temperature</div>
+      <div class="seg">
+        <button class="seg-btn active" id="seg-c" onclick="setTemp('c')">°C</button>
+        <button class="seg-btn" id="seg-f" onclick="setTemp('f')">°F</button>
+      </div>
+    </div>
+    <div class="sg">
+      <div class="sg-label">Notifications</div>
+      <button class="sml-btn" id="notifGrantBtn" onclick="reqNotif()">Enable Desktop Alerts</button>
+    </div>
+    <div class="sg">
+      <div class="sg-label">Data</div>
+      <button class="sml-btn" style="color:var(--red);border-color:rgba(255,61,90,.3)" onclick="clearAll()">Clear All Data</button>
+    </div>
+  </div>
+
+  <main id="main"></main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ═══════════════════════════════════════════════
+// CONSTANTS
+// ═══════════════════════════════════════════════
+const AIRPORTS = {
+  WAW:{n:'Warsaw Chopin',c:'Warsaw',co:'Poland',lat:52.1657,lon:20.9671},
+  GDN:{n:'Gdańsk Lech Wałęsa',c:'Gdańsk',co:'Poland',lat:54.3776,lon:18.4662},
+  KRK:{n:'John Paul II Kraków',c:'Kraków',co:'Poland',lat:50.0777,lon:19.7848},
+  KTW:{n:'Katowice',c:'Katowice',co:'Poland',lat:50.4743,lon:19.0799},
+  WRO:{n:'Wrocław',c:'Wrocław',co:'Poland',lat:51.1027,lon:16.8858},
+  POZ:{n:'Poznań',c:'Poznań',co:'Poland',lat:52.4210,lon:16.8263},
+  LCJ:{n:'Łódź Reymont',c:'Łódź',co:'Poland',lat:51.7220,lon:19.3981},
+  RZE:{n:'Rzeszów',c:'Rzeszów',co:'Poland',lat:50.1100,lon:22.0189},
+  LHR:{n:'Heathrow',c:'London',co:'UK',lat:51.4700,lon:-0.4543},
+  LGW:{n:'Gatwick',c:'London',co:'UK',lat:51.1537,lon:-0.1821},
+  STN:{n:'Stansted',c:'London',co:'UK',lat:51.8850,lon:0.2350},
+  LTN:{n:'Luton',c:'London',co:'UK',lat:51.8747,lon:-0.3683},
+  MAN:{n:'Manchester',c:'Manchester',co:'UK',lat:53.3537,lon:-2.2750},
+  EDI:{n:'Edinburgh',c:'Edinburgh',co:'UK',lat:55.9500,lon:-3.3725},
+  CDG:{n:'Charles de Gaulle',c:'Paris',co:'France',lat:49.0097,lon:2.5479},
+  ORY:{n:'Orly',c:'Paris',co:'France',lat:48.7233,lon:2.3794},
+  NCE:{n:"Nice Côte d'Azur",c:'Nice',co:'France',lat:43.6584,lon:7.2159},
+  LYS:{n:'Lyon Saint-Exupéry',c:'Lyon',co:'France',lat:45.7256,lon:5.0811},
+  FRA:{n:'Frankfurt',c:'Frankfurt',co:'Germany',lat:50.0379,lon:8.5622},
+  MUC:{n:'Munich',c:'Munich',co:'Germany',lat:48.3538,lon:11.7861},
+  DUS:{n:'Düsseldorf',c:'Düsseldorf',co:'Germany',lat:51.2895,lon:6.7668},
+  BER:{n:'Berlin Brandenburg',c:'Berlin',co:'Germany',lat:52.3667,lon:13.5033},
+  HAM:{n:'Hamburg',c:'Hamburg',co:'Germany',lat:53.6304,lon:10.0065},
+  CGN:{n:'Cologne Bonn',c:'Cologne',co:'Germany',lat:50.8659,lon:7.1427},
+  BCN:{n:'El Prat',c:'Barcelona',co:'Spain',lat:41.2971,lon:2.0785},
+  MAD:{n:'Adolfo Suárez',c:'Madrid',co:'Spain',lat:40.4719,lon:-3.5626},
+  AGP:{n:'Málaga',c:'Málaga',co:'Spain',lat:36.6749,lon:-4.4991},
+  PMI:{n:'Palma de Mallorca',c:'Mallorca',co:'Spain',lat:39.5517,lon:2.7388},
+  IBZ:{n:'Ibiza',c:'Ibiza',co:'Spain',lat:38.8729,lon:1.3733},
+  VLC:{n:'Valencia',c:'Valencia',co:'Spain',lat:39.4893,lon:-0.4816},
+  SVQ:{n:'Sevilla',c:'Sevilla',co:'Spain',lat:37.4180,lon:-5.8931},
+  FCO:{n:'Leonardo da Vinci',c:'Rome',co:'Italy',lat:41.8003,lon:12.2389},
+  MXP:{n:'Malpensa',c:'Milan',co:'Italy',lat:45.6306,lon:8.7281},
+  LIN:{n:'Linate',c:'Milan',co:'Italy',lat:45.4454,lon:9.2768},
+  VCE:{n:'Marco Polo',c:'Venice',co:'Italy',lat:45.5053,lon:12.3519},
+  NAP:{n:'Naples',c:'Naples',co:'Italy',lat:40.8860,lon:14.2908},
+  AMS:{n:'Schiphol',c:'Amsterdam',co:'Netherlands',lat:52.3105,lon:4.7683},
+  BRU:{n:'Brussels',c:'Brussels',co:'Belgium',lat:50.9014,lon:4.4844},
+  VIE:{n:'Vienna',c:'Vienna',co:'Austria',lat:48.1103,lon:16.5697},
+  ZRH:{n:'Zurich',c:'Zurich',co:'Switzerland',lat:47.4647,lon:8.5492},
+  GVA:{n:'Geneva',c:'Geneva',co:'Switzerland',lat:46.2381,lon:6.1089},
+  PRG:{n:'Václav Havel',c:'Prague',co:'Czech Rep.',lat:50.1008,lon:14.2600},
+  BUD:{n:'Budapest Liszt Ferenc',c:'Budapest',co:'Hungary',lat:47.4298,lon:19.2611},
+  BTS:{n:'M.R. Štefánik',c:'Bratislava',co:'Slovakia',lat:48.1702,lon:17.2127},
+  CPH:{n:'Copenhagen',c:'Copenhagen',co:'Denmark',lat:55.6180,lon:12.6560},
+  ARN:{n:'Stockholm Arlanda',c:'Stockholm',co:'Sweden',lat:59.6498,lon:17.9238},
+  OSL:{n:'Oslo Gardermoen',c:'Oslo',co:'Norway',lat:60.1939,lon:11.1004},
+  HEL:{n:'Helsinki Vantaa',c:'Helsinki',co:'Finland',lat:60.3172,lon:24.9633},
+  LIS:{n:'Humberto Delgado',c:'Lisbon',co:'Portugal',lat:38.7813,lon:-9.1359},
+  OPO:{n:'Francisco Sá Carneiro',c:'Porto',co:'Portugal',lat:41.2481,lon:-8.6814},
+  DUB:{n:'Dublin',c:'Dublin',co:'Ireland',lat:53.4213,lon:-6.2701},
+  ATH:{n:'Eleftherios Venizelos',c:'Athens',co:'Greece',lat:37.9364,lon:23.9445},
+  HER:{n:'Nikos Kazantzakis',c:'Heraklion',co:'Greece',lat:35.3397,lon:25.1803},
+  SKG:{n:'Macedonia',c:'Thessaloniki',co:'Greece',lat:40.5197,lon:22.9709},
+  SPU:{n:'Split',c:'Split',co:'Croatia',lat:43.5389,lon:16.2980},
+  DBV:{n:'Dubrovnik',c:'Dubrovnik',co:'Croatia',lat:42.5614,lon:18.2682},
+  ZAG:{n:'Zagreb',c:'Zagreb',co:'Croatia',lat:45.7429,lon:16.0688},
+  IST:{n:'Istanbul',c:'Istanbul',co:'Turkey',lat:41.2753,lon:28.7519},
+  SAW:{n:'Sabiha Gökçen',c:'Istanbul',co:'Turkey',lat:40.8983,lon:29.3092},
+  AYT:{n:'Antalya',c:'Antalya',co:'Turkey',lat:36.9006,lon:30.7997},
+  DXB:{n:'Dubai',c:'Dubai',co:'UAE',lat:25.2532,lon:55.3657},
+  AUH:{n:'Abu Dhabi',c:'Abu Dhabi',co:'UAE',lat:24.4330,lon:54.6511},
+  DOH:{n:'Hamad',c:'Doha',co:'Qatar',lat:25.2609,lon:51.6138},
+  JFK:{n:'John F. Kennedy',c:'New York',co:'USA',lat:40.6413,lon:-73.7781},
+  LGA:{n:'LaGuardia',c:'New York',co:'USA',lat:40.7769,lon:-73.8740},
+  EWR:{n:'Newark Liberty',c:'Newark',co:'USA',lat:40.6895,lon:-74.1745},
+  LAX:{n:'Los Angeles',c:'Los Angeles',co:'USA',lat:33.9425,lon:-118.4081},
+  ORD:{n:"O'Hare",c:'Chicago',co:'USA',lat:41.9742,lon:-87.9073},
+  DFW:{n:'Dallas/Fort Worth',c:'Dallas',co:'USA',lat:32.8998,lon:-97.0403},
+  IAH:{n:'George Bush',c:'Houston',co:'USA',lat:29.9902,lon:-95.3368},
+  MIA:{n:'Miami',c:'Miami',co:'USA',lat:25.7959,lon:-80.2870},
+  SFO:{n:'San Francisco',c:'San Francisco',co:'USA',lat:37.6213,lon:-122.3790},
+  BOS:{n:'Logan',c:'Boston',co:'USA',lat:42.3656,lon:-71.0096},
+  ATL:{n:'Hartsfield-Jackson',c:'Atlanta',co:'USA',lat:33.6407,lon:-84.4277},
+  HOU:{n:'Houston Hobby',c:'Houston',co:'USA',lat:29.6454,lon:-95.2789},
+  YYZ:{n:'Pearson',c:'Toronto',co:'Canada',lat:43.6777,lon:-79.6248},
+  YUL:{n:'Montréal-Trudeau',c:'Montréal',co:'Canada',lat:45.4697,lon:-73.7407},
+  NRT:{n:'Narita',c:'Tokyo',co:'Japan',lat:35.7647,lon:140.3864},
+  HND:{n:'Haneda',c:'Tokyo',co:'Japan',lat:35.5494,lon:139.7798},
+  SIN:{n:'Changi',c:'Singapore',co:'Singapore',lat:1.3644,lon:103.9915},
+  BKK:{n:'Suvarnabhumi',c:'Bangkok',co:'Thailand',lat:13.6900,lon:100.7501},
+  DEL:{n:'Indira Gandhi',c:'Delhi',co:'India',lat:28.5665,lon:77.1031},
+  SYD:{n:'Kingsford Smith',c:'Sydney',co:'Australia',lat:-33.9399,lon:151.1753},
+  KEF:{n:'Keflavík',c:'Reykjavik',co:'Iceland',lat:63.9850,lon:-22.6056},
+  KBP:{n:'Boryspil',c:'Kyiv',co:'Ukraine',lat:50.3450,lon:30.8947},
+  RIX:{n:'Riga',c:'Riga',co:'Latvia',lat:56.9236,lon:23.9711},
+  TLL:{n:'Tallinn Lennart Meri',c:'Tallinn',co:'Estonia',lat:59.4133,lon:24.8328},
+  VNO:{n:'Vilnius',c:'Vilnius',co:'Lithuania',lat:54.6341,lon:25.2858},
+  LWO:{n:'Lviv Danylo Halytskyi',c:'Lviv',co:'Ukraine',lat:49.8125,lon:23.9561},
+  ODS:{n:'Odessa',c:'Odessa',co:'Ukraine',lat:46.4268,lon:30.6765},
+};
+
+const WMO = {
+  0:{i:'☀️',d:'Clear sky'},1:{i:'🌤️',d:'Mainly clear'},2:{i:'⛅',d:'Partly cloudy'},3:{i:'☁️',d:'Overcast'},
+  45:{i:'🌫️',d:'Fog'},48:{i:'🌫️',d:'Icy fog'},
+  51:{i:'🌦️',d:'Light drizzle'},53:{i:'🌦️',d:'Drizzle'},55:{i:'🌧️',d:'Heavy drizzle'},
+  61:{i:'🌧️',d:'Light rain'},63:{i:'🌧️',d:'Rain'},65:{i:'🌧️',d:'Heavy rain'},
+  71:{i:'🌨️',d:'Light snow'},73:{i:'🌨️',d:'Snow'},75:{i:'❄️',d:'Heavy snow'},77:{i:'🌨️',d:'Snow grains'},
+  80:{i:'🌦️',d:'Light showers'},81:{i:'🌧️',d:'Showers'},82:{i:'⛈️',d:'Heavy showers'},
+  85:{i:'🌨️',d:'Snow showers'},95:{i:'⛈️',d:'Thunderstorm'},96:{i:'⛈️',d:'T-storm + hail'},99:{i:'⛈️',d:'T-storm + heavy hail'},
+};
+
+const AIRLINES = {
+  LO:{n:'LOT Polish Airlines',e:'🇵🇱'},FR:{n:'Ryanair',e:'🟡'},W6:{n:'Wizz Air',e:'💜'},
+  LH:{n:'Lufthansa',e:'🦅'},LX:{n:'Swiss',e:'🇨🇭'},OS:{n:'Austrian',e:'🇦🇹'},
+  SN:{n:'Brussels Airlines',e:'🇧🇪'},KL:{n:'KLM',e:'🔵'},BA:{n:'British Airways',e:'🇬🇧'},
+  AF:{n:'Air France',e:'🇫🇷'},IB:{n:'Iberia',e:'🇪🇸'},VY:{n:'Vueling',e:'✈'},
+  U2:{n:'easyJet',e:'🟠'},TK:{n:'Turkish Airlines',e:'🇹🇷'},
+  EK:{n:'Emirates',e:'🇦🇪'},QR:{n:'Qatar Airways',e:'🇶🇦'},EY:{n:'Etihad',e:'🇦🇪'},
+  UA:{n:'United Airlines',e:'🔵'},AA:{n:'American Airlines',e:'🦅'},DL:{n:'Delta',e:'🔴'},
+  SQ:{n:'Singapore Airlines',e:'🦁'},NH:{n:'ANA',e:'🇯🇵'},AY:{n:'Finnair',e:'🇫🇮'},
+  SK:{n:'SAS',e:'✈'},DY:{n:'Norwegian',e:'✈'},EW:{n:'Eurowings',e:'✈'},
+  PC:{n:'Pegasus',e:'✈'},AZ:{n:'ITA Airways',e:'🇮🇹'},OK:{n:'Czech Airlines',e:'🇨🇿'},
+};
+
+// ═══════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════
+const S = {
+  key: localStorage.getItem('sl_key') || '',
+  saved: JSON.parse(localStorage.getItem('sl_saved') || '[]'),
+  hist: JSON.parse(localStorage.getItem('sl_hist') || '[]'),
+  tab: 'search',
+  result: null,
+  flightNum: '',
+  flightDate: today(),
+  flightMap: null,
+  statsMap: null,
+  statsMapMarkers: [],
+  expandedSaved: null,
+  refreshTimer: null,
+  prevStatuses: {},
+  units: localStorage.getItem('sl_units') || 'km',
+  temp: localStorage.getItem('sl_temp') || 'c',
+  notif: Notification?.permission === 'granted',
+  weatherCache: {},
+  airportCache: {},
+};
+
+// ═══════════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════════
+function today() { return new Date().toISOString().split('T')[0]; }
+
+function persist() {
+  localStorage.setItem('sl_saved', JSON.stringify(S.saved));
+  localStorage.setItem('sl_hist', JSON.stringify(S.hist));
+}
+
+function fmtTime(str) {
+  if (!str) return '—';
+  try {
+    const d = new Date(str);
+    if (isNaN(d)) return str.substring(11,16) || '—';
+    return d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  } catch { return '—'; }
+}
+
+function fmtDate(str) {
+  if (!str) return '—';
+  try {
+    return new Date(str).toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'});
+  } catch { return str; }
+}
+
+function fmtDur(min) {
+  if (!min || isNaN(min)) return '—';
+  return `${Math.floor(min/60)}h ${min%60}m`;
+}
+
+function haversine(lat1,lon1,lat2,lon2) {
+  const R = 6371, r = d=>d*Math.PI/180;
+  const dL = r(lat2-lat1), dLo = r(lon2-lon1);
+  const a = Math.sin(dL/2)**2 + Math.cos(r(lat1))*Math.cos(r(lat2))*Math.sin(dLo/2)**2;
+  return R * 2 * Math.asin(Math.sqrt(a));
+}
+
+function bearingBetween(lat1,lon1,lat2,lon2) {
+  const r = d=>d*Math.PI/180;
+  const dLon = r(lon2-lon1);
+  const y = Math.sin(dLon)*Math.cos(r(lat2));
+  const x = Math.cos(r(lat1))*Math.sin(r(lat2)) - Math.sin(r(lat1))*Math.cos(r(lat2))*Math.cos(dLon);
+  return (Math.atan2(y,x)*180/Math.PI+360)%360;
+}
+
+function greatCircle(lat1,lon1,lat2,lon2,n=80) {
+  const r=d=>d*Math.PI/180, deg=r=>r*180/Math.PI;
+  const f1=r(lat1),l1=r(lon1),f2=r(lat2),l2=r(lon2);
+  const d=2*Math.asin(Math.sqrt(Math.sin((f2-f1)/2)**2+Math.cos(f1)*Math.cos(f2)*Math.sin((l2-l1)/2)**2));
+  if(d===0) return [[lat1,lon1],[lat2,lon2]];
+  return Array.from({length:n+1},(_,i)=>{
+    const f=i/n;
+    const A=Math.sin((1-f)*d)/Math.sin(d), B=Math.sin(f*d)/Math.sin(d);
+    const x=A*Math.cos(f1)*Math.cos(l1)+B*Math.cos(f2)*Math.cos(l2);
+    const y=A*Math.cos(f1)*Math.sin(l1)+B*Math.cos(f2)*Math.sin(l2);
+    const z=A*Math.sin(f1)+B*Math.sin(f2);
+    return [deg(Math.atan2(z,Math.sqrt(x**2+y**2))),deg(Math.atan2(y,x))];
+  });
+}
+
+function flightProgress(depStr,arrStr) {
+  if(!depStr||!arrStr) return null;
+  const dep=new Date(depStr), arr=new Date(arrStr), now=Date.now();
+  const pct=((now-dep)/(arr-dep))*100;
+  return Math.min(100,Math.max(0,pct));
+}
+
+function getStatus(f) {
+  const s=(f.status||'').toLowerCase();
+  if(s.includes('cancel')) return {cls:'red',lbl:'Cancelled'};
+  if(s.includes('land')||s.includes('arrived')) return {cls:'blue',lbl:'Landed'};
+  if(s.includes('active')||s.includes('en route')||s.includes('airborne')) return {cls:'green',lbl:'In Flight'};
+  if(s.includes('board')) return {cls:'green',lbl:'Boarding'};
+  if(s.includes('delay')) return {cls:'yellow',lbl:'Delayed'};
+  if(s.includes('on time')||s.includes('scheduled')) return {cls:'gray',lbl:'Scheduled'};
+  if(f.status) return {cls:'gray',lbl:f.status.charAt(0).toUpperCase()+f.status.slice(1)};
+  return {cls:'gray',lbl:'Unknown'};
+}
+
+function durMins(depStr,arrStr) {
+  if(!depStr||!arrStr) return null;
+  return Math.round((new Date(arrStr)-new Date(depStr))/60000);
+}
+
+function getAirlineInfo(f) {
+  const iata=(f.airline?.iata||f.number?.substring(0,2)||'').toUpperCase();
+  const known = AIRLINES[iata];
+  return {
+    emoji: known?.e || '✈',
+    name: f.airline?.name || known?.n || 'Unknown Airline',
+    iata,
+  };
+}
+
+function distStr(km) {
+  if(!km) return '—';
+  if(S.units==='mi') return `${Math.round(km*0.621)} mi`;
+  return `${Math.round(km).toLocaleString()} km`;
+}
+
+function tempStr(c) {
+  if(c===null||c===undefined) return '—';
+  if(S.temp==='f') return `${Math.round(c*9/5+32)}°F`;
+  return `${Math.round(c)}°C`;
+}
+
+function getAptInfo(iata) {
+  return AIRPORTS[iata] || null;
+}
+
+function flightId(f) {
+  const num=(f.number||'').replace(/\s/g,'');
+  const date=f.departure?.scheduledTime?.local?.substring(0,10)||f.departure?.scheduledTime?.utc?.substring(0,10)||'';
+  return `${num}_${date}`;
+}
+
+function toast(msg) {
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2200);
+}
+
+// ═══════════════════════════════════════════════
+// API
+// ═══════════════════════════════════════════════
+async function apiFlight(number,date) {
+  if(!S.key) throw new Error('No API key. Add your RapidAPI key in Settings (⚙️).');
+  const url=`https://aerodatabox.p.rapidapi.com/flights/number/${encodeURIComponent(number)}/${date}?withAircraftImage=false&withLocation=true`;
+  const r=await fetch(url,{headers:{'X-RapidAPI-Key':S.key,'X-RapidAPI-Host':'aerodatabox.p.rapidapi.com'}});
+  if(r.status===403) throw new Error('Invalid API key or free plan expired. Check rapidapi.com.');
+  if(r.status===404) throw new Error(`No flights found for ${number} on ${date}. Try a different date.`);
+  if(r.status===429) throw new Error('Daily request limit reached (50/day on free plan). Try tomorrow.');
+  if(!r.ok) throw new Error(`API error ${r.status}: ${r.statusText}`);
+  const d=await r.json();
+  return Array.isArray(d)?d:[d];
+}
+
+async function apiAirport(iata) {
+  if(!iata||iata==='???') return null;
+  if(S.airportCache[iata]) return S.airportCache[iata];
+  if(AIRPORTS[iata]) { S.airportCache[iata]=AIRPORTS[iata]; return AIRPORTS[iata]; }
+  if(!S.key) return null;
+  try {
+    const r=await fetch(`https://aerodatabox.p.rapidapi.com/airports/iata/${iata}`,
+      {headers:{'X-RapidAPI-Key':S.key,'X-RapidAPI-Host':'aerodatabox.p.rapidapi.com'}});
+    if(!r.ok) return null;
+    const d=await r.json();
+    if(d.location) {
+      const info={n:d.fullName||d.name,c:d.municipalityName,co:d.countryCode,lat:d.location.lat,lon:d.location.lon};
+      S.airportCache[iata]=info; return info;
+    }
+  } catch {}
+  return null;
+}
+
+async function apiWeather(lat,lon) {
+  const k=`${Math.round(lat*10)}_${Math.round(lon*10)}`;
+  if(S.weatherCache[k]) return S.weatherCache[k];
+  try {
+    const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m&wind_speed_unit=kmh&timezone=auto`);
+    if(!r.ok) return null;
+    const d=await r.json();
+    const cur=d.current;
+    const info={temp:cur.temperature_2m,code:cur.weather_code,wind:cur.wind_speed_10m,dir:cur.wind_direction_10m};
+    S.weatherCache[k]=info; return info;
+  } catch { return null; }
+}
+
+// ═══════════════════════════════════════════════
+// NOTIFICATIONS
+// ═══════════════════════════════════════════════
+async function reqNotif() {
+  if(!('Notification' in window)) { toast('Notifications not supported in this browser'); return; }
+  const p=await Notification.requestPermission();
+  S.notif=p==='granted';
+  updateNotifBtn();
+  if(S.notif) { toast('✓ Desktop notifications enabled'); document.getElementById('notifGrantBtn').classList.add('granted'); }
+  else toast('Notifications blocked — check browser settings');
+}
+
+function toggleNotif() {
+  if(S.notif) { toast('Notifications are ON · Manage in Settings'); }
+  else reqNotif();
+}
+
+function notify(title,body) {
+  if(S.notif && Notification.permission==='granted')
+    new Notification(title,{body,icon:'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>✈️</text></svg>'});
+}
+
+function updateNotifBtn() {
+  const b=document.getElementById('notifBtn');
+  if(b) b.classList.toggle('active-notif',S.notif);
+}
+
+// ═══════════════════════════════════════════════
+// AUTO-REFRESH
+// ═══════════════════════════════════════════════
+function startRefresh() {
+  stopRefresh();
+  S.refreshTimer=setInterval(refreshSaved,120000);
+}
+
+function stopRefresh() {
+  if(S.refreshTimer) clearInterval(S.refreshTimer);
+}
+
+async function refreshSaved() {
+  if(!S.key||!S.saved.length) return;
+  for(const sf of S.saved) {
+    try {
+      const date=sf.depDate||sf.flight?.departure?.scheduledTime?.local?.substring(0,10)||sf.flight?.departure?.scheduledTime?.utc?.substring(0,10);
+      if(!date) continue;
+      const flights=await apiFlight(sf.number,date);
+      const newF=flights[0];
+      const newSt=getStatus(newF).lbl;
+      const oldSt=sf.status||'';
+      const newGate=newF.departure?.gate;
+      const oldGate=sf.flight?.departure?.gate;
+      if(newSt!==oldSt && oldSt) notify(`${sf.number}: ${newSt}`,`${sf.dep} → ${sf.arr}`);
+      if(newGate&&oldGate&&newGate!==oldGate) notify(`${sf.number}: Gate changed`,`Gate ${oldGate} → ${newGate}`);
+      sf.status=newSt; sf.flight=newF;
+      sf.lastRefresh=Date.now();
+    } catch {}
+  }
+  persist();
+  if(S.tab==='flights') renderMyFlights();
+  updateBadge();
+}
+
+// ═══════════════════════════════════════════════
+// MAP
+// ═══════════════════════════════════════════════
+function destroyFlightMap() {
+  if(S.flightMap) { try{S.flightMap.remove();}catch{} S.flightMap=null; }
+}
+
+function initFlightMap(f,depInfo,arrInfo,containerId) {
+  destroyFlightMap();
+  const el=document.getElementById(containerId);
+  if(!el) return;
+  const map=L.map(containerId,{zoomControl:false,attributionControl:false,scrollWheelZoom:false});
+  S.flightMap=map;
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    {subdomains:'abcd',maxZoom:19}).addTo(map);
+  L.control.zoom({position:'bottomright'}).addTo(map);
+  const depLL=[depInfo.lat,depInfo.lon], arrLL=[arrInfo.lat,arrInfo.lon];
+  // Great circle route
+  const pts=greatCircle(depLL[0],depLL[1],arrLL[0],arrLL[1],80);
+  const routeLine=L.polyline(pts,{color:'#4a80ff',weight:2,opacity:.7,dashArray:'4 6'}).addTo(map);
+  // Markers
+  const mkIcon=(emoji,size=32)=>L.divIcon({
+    html:`<div style="font-size:${size}px;line-height:1;filter:drop-shadow(0 2px 6px rgba(0,0,0,.7))">${emoji}</div>`,
+    className:'',iconSize:[size,size],iconAnchor:[size/2,size/2]
+  });
+  L.marker(depLL,{icon:mkIcon('🟢',14)}).addTo(map).bindPopup(`<b>${depInfo.c||'Dep'}</b>`);
+  L.marker(arrLL,{icon:mkIcon('🔴',14)}).addTo(map).bindPopup(`<b>${arrInfo.c||'Arr'}</b>`);
+  // Live or computed position
+  let planePt=null, planeBearing=0;
+  if(f.location&&f.location.lat&&f.location.lon) {
+    planePt=[f.location.lat,f.location.lon];
+    planeBearing=f.location.bearing||bearingBetween(planePt[0],planePt[1],arrLL[0],arrLL[1]);
+  } else {
+    const dep=f.departure?.scheduledTime?.local||f.departure?.scheduledTime?.utc;
+    const arr=f.arrival?.scheduledTime?.local||f.arrival?.scheduledTime?.utc;
+    const pct=flightProgress(dep,arr);
+    if(pct!==null && pct>0 && pct<100) {
+      const idx=Math.round((pct/100)*(pts.length-1));
+      planePt=pts[Math.min(idx,pts.length-1)];
+      const ni=Math.min(idx+1,pts.length-1);
+      planeBearing=bearingBetween(planePt[0],planePt[1],pts[ni][0],pts[ni][1]);
+    }
+  }
+  if(planePt) {
+    const planeIcon=L.divIcon({
+      html:`<div style="font-size:22px;transform:rotate(${planeBearing-45}deg);filter:drop-shadow(0 0 8px rgba(74,128,255,.9))">✈</div>`,
+      className:'',iconSize:[28,28],iconAnchor:[14,14]
+    });
+    L.marker(planePt,{icon:planeIcon}).addTo(map).bindPopup(
+      `<b>${(f.number||'').replace(/\s/g,'')}</b> · Alt: ${f.location?.pressureAltFt?Math.round(f.location.pressureAltFt).toLocaleString()+' ft':'—'}<br>Speed: ${f.location?.groundSpeedKts?Math.round(f.location.groundSpeedKts)+' kts':'—'}`
+    );
+  }
+  // Fit bounds
+  const bounds=L.latLngBounds([depLL,arrLL]).pad(.2);
+  map.fitBounds(bounds);
+}
+
+function initStatsMap() {
+  if(S.statsMap) { try{S.statsMap.remove();}catch{} S.statsMap=null; }
+  const el=document.getElementById('stats-map-el');
+  if(!el) return;
+  const map=L.map('stats-map-el',{zoomControl:false,attributionControl:false});
+  S.statsMap=map;
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19}).addTo(map);
+  L.control.zoom({position:'bottomright'}).addTo(map);
+  const airports={};
+  S.hist.forEach(h=>{
+    if(h.dep) airports[h.dep]=(airports[h.dep]||0)+1;
+    if(h.arr) airports[h.arr]=(airports[h.arr]||0)+1;
+  });
+  const pts=[];
+  Object.entries(airports).forEach(([iata,cnt])=>{
+    const a=getAptInfo(iata); if(!a) return;
+    pts.push([a.lat,a.lon]);
+    const r=Math.min(12,6+cnt*1.5);
+    L.circleMarker([a.lat,a.lon],{radius:r,fillColor:'#4a80ff',color:'#7aa3ff',weight:1.5,fillOpacity:.7})
+      .addTo(map).bindPopup(`<b>${iata}</b> — ${a.c||a.n}<br>Visited: ${cnt} time${cnt!==1?'s':''}`);
+  });
+  if(pts.length>1) map.fitBounds(L.latLngBounds(pts).pad(.2));
+  else if(pts.length===1) map.setView(pts[0],5);
+  else map.setView([48,14],3);
+}
+
+// ═══════════════════════════════════════════════
+// ACTIONS
+// ═══════════════════════════════════════════════
+function saveKey(v) { S.key=v.trim(); localStorage.setItem('sl_key',S.key); }
+function setUnits(u) {
+  S.units=u; localStorage.setItem('sl_units',u);
+  document.getElementById('seg-km')?.classList.toggle('active',u==='km');
+  document.getElementById('seg-mi')?.classList.toggle('active',u==='mi');
+}
+function setTemp(t) {
+  S.temp=t; localStorage.setItem('sl_temp',t);
+  document.getElementById('seg-c')?.classList.toggle('active',t==='c');
+  document.getElementById('seg-f')?.classList.toggle('active',t==='f');
+}
+
+function toggleSettings() {
+  document.getElementById('settingsPanel').classList.toggle('hidden');
+}
+
+function updateBadge() {
+  const b=document.getElementById('savedBadge');
+  if(!b) return;
+  const n=S.saved.length;
+  b.textContent=n; b.classList.toggle('show',n>0);
+}
+
+function saveFlight(f) {
+  const id=flightId(f);
+  if(S.saved.find(s=>s.id===id)) { toast('Already saved'); return; }
+  const dep=f.departure?.airport?.iata||'?';
+  const arr=f.arrival?.airport?.iata||'?';
+  const date=f.departure?.scheduledTime?.local?.substring(0,10)||f.departure?.scheduledTime?.utc?.substring(0,10)||'';
+  S.saved.push({
+    id,number:(f.number||'').replace(/\s/g,''),dep,arr,
+    depDate:date,status:getStatus(f).lbl,
+    flight:f,lastRefresh:Date.now()
+  });
+  persist(); updateBadge();
+  toast(`✓ ${(f.number||'').replace(/\s/g,'')} saved to My Flights`);
+}
+
+function unsaveFlight(id) {
+  S.saved=S.saved.filter(s=>s.id!==id);
+  persist(); updateBadge();
+  if(S.tab==='flights') renderMyFlights();
+  toast('Removed from My Flights');
+}
+
+function addHistory(f) {
+  const dep=f.departure?.airport?.iata||'?';
+  const arr=f.arrival?.airport?.iata||'?';
+  const depT=f.departure?.scheduledTime?.local||f.departure?.scheduledTime?.utc;
+  const arrT=f.arrival?.scheduledTime?.local||f.arrival?.scheduledTime?.utc;
+  const mins=durMins(depT,arrT);
+  const km=f.greatCircleDistance?.km;
+  const entry={
+    number:(f.number||'').replace(/\s/g,''),
+    airline:f.airline?.name||'Unknown',
+    dep,arr,
+    date:depT?.substring(0,10)||today(),
+    durationMins:mins,km,
+    added:Date.now()
+  };
+  S.hist.unshift(entry);
+  persist();
+  toast(`✓ ${entry.number} added to History`);
+}
+
+function removeHistory(idx) {
+  S.hist.splice(idx,1);
+  persist();
+  if(S.tab==='history') renderHistory();
+}
+
+function shareFlight(num,date) {
+  const text=`Flight ${num} on ${date}`;
+  if(navigator.clipboard) navigator.clipboard.writeText(text).then(()=>toast('Copied to clipboard'));
+  else toast(text);
+}
+
+function clearAll() {
+  if(!confirm('Clear all saved flights and history? This cannot be undone.')) return;
+  S.saved=[]; S.hist=[]; persist(); updateBadge();
+  toast('All data cleared');
+  renderTab();
+}
+
+// ═══════════════════════════════════════════════
+// RENDER HELPERS
+// ═══════════════════════════════════════════════
+function pillHtml(cls,lbl) {
+  return `<div class="pill ${cls}"><div class="pdot"></div>${lbl}</div>`;
+}
+
+function isAlreadySaved(f) { return !!S.saved.find(s=>s.id===flightId(f)); }
+function isInHistory(f) { return !!S.hist.find(h=>h.number===(f.number||'').replace(/\s/g,'')); }
+
+// ═══════════════════════════════════════════════
+// FLIGHT CARD RENDERER
+// ═══════════════════════════════════════════════
+function renderFlightCard(f, opts={}) {
+  // opts: { mapId, noSave, noHistory, showRemove, savedId }
+  const dep=f.departure||{}, arr=f.arrival||{};
+  const depIata=dep.airport?.iata||'???', arrIata=arr.airport?.iata||'???';
+  const depApt=getAptInfo(depIata)||{n:dep.airport?.name||depIata,c:dep.airport?.municipalityName||'',co:''};
+  const arrApt=getAptInfo(arrIata)||{n:arr.airport?.name||arrIata,c:arr.airport?.municipalityName||'',co:''};
+  const al=getAirlineInfo(f);
+  const num=(f.number||'').replace(/\s/g,'');
+  const status=getStatus(f);
+  const depSched=fmtTime(dep.scheduledTime?.local||dep.scheduledTime?.utc);
+  const arrSched=fmtTime(arr.scheduledTime?.local||arr.scheduledTime?.utc);
+  const depActual=fmtTime(dep.actualTime?.local||dep.revisedTime?.local||dep.actualTime?.utc);
+  const arrActual=fmtTime(arr.actualTime?.local||arr.revisedTime?.local||arr.actualTime?.utc);
+  const depDelay=dep.delay||0, arrDelay=arr.delay||0;
+  const depActualCls=depDelay>10?'late':(depDelay<-2?'early':'ontime');
+  const arrActualCls=arrDelay>10?'late':(arrDelay<-2?'early':'ontime');
+  const depDate=dep.scheduledTime?.local?.substring(0,10)||dep.scheduledTime?.utc?.substring(0,10)||'';
+  const depT=dep.scheduledTime?.local||dep.scheduledTime?.utc;
+  const arrT=arr.scheduledTime?.local||arr.scheduledTime?.utc;
+  const mins=durMins(depT,arrT);
+  const km=f.greatCircleDistance?.km;
+  const depGate=dep.gate||'—', depTerm=dep.terminal||'—';
+  const arrGate=arr.gate||'—', arrTerm=arr.terminal||'—';
+  const baggage=arr.baggageBelt||'—';
+  const aircraft=f.aircraft||{};
+  const mapId=opts.mapId||`map_${num}_${Date.now()}`;
+  const hasMap=!!(depApt.lat&&arrApt.lat);
+  const saved=isAlreadySaved(f);
+  const inHist=isInHistory(f);
+
+  // Progress
+  let progHtml='';
+  const pct=flightProgress(depT,arrT);
+  if(pct!==null) {
+    const remaining=pct<100?Math.round(((new Date(arrT)-Date.now())/60000)):-1;
+    const remStr=remaining>0?`Arrives in ${fmtDur(remaining)}`:(pct>=100?'Arrived':'Awaiting departure');
+    progHtml=`<div class="fc-prog">
+      <div class="prog-meta"><span class="prog-lbl">${depIata}</span><span class="prog-val">${remStr}</span><span class="prog-lbl">${arrIata}</span></div>
+      <div class="prog-track"><div class="prog-fill" style="width:${Math.min(pct,100)}%"></div></div>
+      <div class="prog-times"><span class="prog-t">${depSched}</span><span class="prog-t">${pct.toFixed(0)}% completed</span><span class="prog-t">${arrSched}</span></div>
+    </div>`;
+  }
+
+  // Delay banner
+  let delayBanner='';
+  if(depDelay>5) delayBanner=`<div class="delay-banner">⚠ Departure delayed by ${depDelay} min${arrDelay>5?` · Arrival delayed by ${arrDelay} min`:''}</div>`;
+
+  // Live data
+  let liveHtml='';
+  if(f.location&&(f.location.groundSpeedKts||f.location.pressureAltFt)) {
+    const spd=f.location.groundSpeedKts?`${Math.round(f.location.groundSpeedKts)} kts`:'—';
+    const alt=f.location.pressureAltFt?`${Math.round(f.location.pressureAltFt).toLocaleString()} ft`:'—';
+    const hdg=f.location.bearing?`${Math.round(f.location.bearing)}°`:'—';
+    liveHtml=`<div class="fc-live">
+      <div class="sec-lbl">Live Data</div>
+      <div class="live-row">
+        <div class="li"><div class="li-lbl">Speed</div><div class="li-val">${spd}</div></div>
+        <div class="li"><div class="li-lbl">Altitude</div><div class="li-val">${alt}</div></div>
+        <div class="li"><div class="li-lbl">Heading</div><div class="li-val">${hdg}</div></div>
+        ${km?`<div class="li"><div class="li-lbl">Distance</div><div class="li-val">${distStr(km)}</div></div>`:''}
+      </div>
+    </div>`;
+  }
+
+  // Actions
+  const saveBtn=opts.noSave?'':(saved
+    ?`<button class="btn btn-sec" onclick="unsaveFlight('${flightId(f)}')">✓ Saved</button>`
+    :`<button class="btn btn-primary" onclick="saveFlight(S.result?.find(x=>x.number==='${f.number}')||S.saved.find(s=>s.id==='${flightId(f)}')?.flight)">＋ Save</button>`);
+  const histBtn=opts.noHistory?'':
+    `<button class="btn btn-sec" onclick="addHistory(S.result?.find(x=>x.number==='${f.number}')||S.saved.find(s=>s.id==='${flightId(f)}')?.flight)">📋 History</button>`;
+  const removeBtn=opts.showRemove?`<button class="btn btn-danger" onclick="unsaveFlight('${opts.savedId||flightId(f)}')">Remove</button>`:'';
+  const shareBtn=`<button class="btn btn-ghost" onclick="shareFlight('${num}','${depDate}')">⎘ Share</button>`;
+  const refreshBtn=`<button class="btn btn-ghost" onclick="doSearch()">↻</button>`;
+
+  return `<div class="flight-card">
+    <div class="fc-hdr">
+      <div class="fc-hdr-left">
+        <div class="airline-badge">${al.emoji}</div>
+        <div>
+          <div class="fc-num">${num}</div>
+          <div class="fc-aname">${al.name}</div>
+        </div>
+      </div>
+      <div class="fc-hdr-right">
+        ${depDate?`<div class="date-chip">${fmtDate(depDate)}</div>`:''}
+        ${pillHtml(status.cls,status.lbl)}
+      </div>
+    </div>
+
+    <div class="fc-route">
+      <div class="rc">
+        <div class="iata">${depIata}</div>
+        <div class="apt-name" title="${depApt.n}">${depApt.c||depApt.n}</div>
+        <div class="apt-country">${depApt.co}</div>
+        <div class="tblock">
+          <div class="tlabel">Departure</div>
+          <div class="tsched">${depSched}</div>
+          ${depActual&&depActual!==depSched?`<div class="tactual ${depActualCls}">Actual: ${depActual}</div>`:''}
+        </div>
+        <div class="tgblock">
+          <div class="tgi">Terminal <strong>${depTerm}</strong></div>
+          <div class="tgi">Gate <strong>${depGate}</strong></div>
+        </div>
+      </div>
+
+      <div class="rm">
+        <div class="rm-graphic">
+          <div class="rm-line"></div>
+          <div class="rm-plane">✈</div>
+          <div class="rm-line"></div>
+        </div>
+        ${mins?`<div class="rm-dur">${fmtDur(mins)}</div>`:''}
+        ${km?`<div class="rm-dist">${distStr(km)}</div>`:''}
+      </div>
+
+      <div class="rc right">
+        <div class="iata">${arrIata}</div>
+        <div class="apt-name" title="${arrApt.n}">${arrApt.c||arrApt.n}</div>
+        <div class="apt-country">${arrApt.co}</div>
+        <div class="tblock">
+          <div class="tlabel">Arrival</div>
+          <div class="tsched">${arrSched}</div>
+          ${arrActual&&arrActual!==arrSched?`<div class="tactual ${arrActualCls}">Actual: ${arrActual}</div>`:''}
+        </div>
+        <div class="tgblock">
+          <div class="tgi">Terminal <strong>${arrTerm}</strong></div>
+          <div class="tgi">Gate <strong>${arrGate}</strong></div>
+          ${baggage!=='—'?`<div class="tgi">Belt <strong>${baggage}</strong></div>`:''}
+        </div>
+      </div>
+    </div>
+
+    ${delayBanner}
+
+    ${hasMap?`<div class="fc-map-wrap"><div class="fc-map" id="${mapId}"></div></div>`:''}
+
+    ${progHtml}
+
+    <div class="fc-weather" id="weather_${mapId}">
+      <div class="sec-lbl">Weather</div>
+      <div style="font-family:var(--mono);font-size:11px;color:var(--muted)">Fetching weather…</div>
+    </div>
+
+    ${liveHtml}
+
+    <div class="fc-aircraft">
+      <div class="sec-lbl">Flight Details</div>
+      <div class="dg">
+        <div class="di"><div class="di-lbl">Aircraft</div><div class="di-val">${aircraft.model||'—'}</div></div>
+        <div class="di"><div class="di-lbl">Registration</div><div class="di-val mono accent">${aircraft.reg||'—'}</div></div>
+        <div class="di"><div class="di-lbl">Baggage Belt</div><div class="di-val mono">${baggage}</div></div>
+        <div class="di"><div class="di-lbl">Dep. Gate</div><div class="di-val mono">${depGate}</div></div>
+        <div class="di"><div class="di-lbl">Arr. Gate</div><div class="di-val mono">${arrGate}</div></div>
+        <div class="di"><div class="di-lbl">Codeshare</div><div class="di-val mono ${f.codeshareStatus?'':'muted'}">${f.codeshareStatus||'—'}</div></div>
+        <div class="di"><div class="di-lbl">Cargo</div><div class="di-val">${f.isCargo?'Yes':'No'}</div></div>
+        ${f.callSign?`<div class="di"><div class="di-lbl">Callsign</div><div class="di-val mono">${f.callSign}</div></div>`:''}
+      </div>
+    </div>
+
+    <div class="fc-actions">
+      <div class="ag">${saveBtn}${histBtn}${removeBtn}${shareBtn}</div>
+      <div style="display:flex;align-items:center;gap:10px">${refreshBtn}<span class="fc-updated">Updated ${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span></div>
+    </div>
+  </div>`;
+}
+
+// Load weather + map after card is in DOM
+async function postRenderCard(f, mapId) {
+  const dep=f.departure||{}, arr=f.arrival||{};
+  const depIata=dep.airport?.iata||'', arrIata=arr.airport?.iata||'';
+  const [depApt,arrApt]=await Promise.all([apiAirport(depIata),apiAirport(arrIata)]);
+  // Map
+  if(depApt?.lat&&arrApt?.lat) {
+    setTimeout(()=>initFlightMap(f,depApt,arrApt,mapId),80);
+  }
+  // Weather
+  const [depW,arrW]=await Promise.all([
+    depApt?apiWeather(depApt.lat,depApt.lon):null,
+    arrApt?apiWeather(arrApt.lat,arrApt.lon):null,
+  ]);
+  const wEl=document.getElementById(`weather_${mapId}`);
+  if(wEl) wEl.innerHTML=renderWeatherSection(depW,arrW,depApt,arrApt,depIata,arrIata);
+}
+
+function renderWeatherSection(depW,arrW,depApt,arrApt,depIata,arrIata) {
+  const wCard=(w,apt,iata)=>{
+    if(!w) return `<div class="wcard"><div class="wicon">🌡️</div><div class="winfo"><div class="wapt">${iata}</div><div class="wtemp">N/A</div><div class="wdesc">No data</div></div></div>`;
+    const code=WMO[w.code]||WMO[0];
+    return `<div class="wcard">
+      <div class="wicon">${code.i}</div>
+      <div class="winfo">
+        <div class="wapt">${iata}${apt?.c?` · ${apt.c}`:''}</div>
+        <div class="wtemp">${tempStr(w.temp)}</div>
+        <div class="wdesc">${code.d}</div>
+        <div class="wwind">💨 ${Math.round(w.wind||0)} km/h</div>
+      </div>
+    </div>`;
+  };
+  return `<div class="sec-lbl">Weather</div>
+    <div class="weather-row">
+      ${wCard(depW,depApt,depIata)}
+      <div class="warr">→</div>
+      ${wCard(arrW,arrApt,arrIata)}
+    </div>`;
+}
+
+// ═══════════════════════════════════════════════
+// SEARCH TAB
+// ═══════════════════════════════════════════════
+async function doSearch() {
+  const numEl=document.getElementById('flightNum');
+  const dateEl=document.getElementById('flightDate');
+  if(numEl) S.flightNum=numEl.value.trim().toUpperCase().replace(/\s/g,'');
+  if(dateEl) S.flightDate=dateEl.value;
+  if(!S.flightNum) { toast('Enter a flight number'); return; }
+  if(!S.flightDate) { toast('Select a date'); return; }
+  destroyFlightMap();
+  document.getElementById('result').innerHTML=`<div class="loading"><div class="spinner"></div><div class="ld-title">Fetching ${S.flightNum}…</div><div class="ld-sub">Connecting to AeroDataBox</div></div>`;
+  try {
+    const flights=await apiFlight(S.flightNum,S.flightDate);
+    S.result=flights;
+    let html='';
+    if(flights.length>1) html+=`<div style="font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:12px">${flights.length} segments found</div>`;
+    const mapIds=[];
+    flights.forEach((f,i)=>{
+      const mid=`fmap_${i}_${Date.now()}`;
+      mapIds.push({f,mid});
+      if(i>0) html+=`<div style="margin-top:14px"></div>`;
+      html+=renderFlightCard(f,{mapId:mid});
+    });
+    document.getElementById('result').innerHTML=html;
+    // Post-render async
+    mapIds.forEach(({f,mid})=>postRenderCard(f,mid));
+  } catch(err) {
+    document.getElementById('result').innerHTML=`<div class="err-card"><div class="err-icon">⚠️</div><div class="err-title">Could not fetch flight</div><div class="err-msg">${err.message}</div></div>`;
+  }
+}
+
+function renderSearch() {
+  return `<div class="search-bar">
+    <div class="sf"><div class="sf-icon">✈</div><input id="flightNum" type="text" placeholder="Flight number (e.g. LO284, FR1234)" value="${S.flightNum}" maxlength="10" onkeydown="if(event.key==='Enter')doSearch()"></div>
+    <input class="dp" type="date" id="flightDate" value="${S.flightDate}">
+    <button class="sbtn" onclick="doSearch()">Track</button>
+  </div>
+  <div class="search-tip">Enter IATA flight number + departure date · Powered by AeroDataBox & Open-Meteo</div>
+  <div id="result">${S.result?renderSearchResults():'<div class="empty-state"><div class="es-icon">✈️</div><div class="es-title">Track any flight</div><div class="es-sub">Enter a flight number above to get live status, gate info, weather, and more</div></div>'}</div>`;
+}
+
+function renderSearchResults() {
+  if(!S.result) return '';
+  let html='';
+  const mapIds=[];
+  S.result.forEach((f,i)=>{
+    const mid=`fmap_cached_${i}`;
+    mapIds.push({f,mid});
+    if(i>0) html+=`<div style="margin-top:14px"></div>`;
+    html+=renderFlightCard(f,{mapId:mid});
+  });
+  setTimeout(()=>mapIds.forEach(({f,mid})=>postRenderCard(f,mid)),50);
+  return html;
+}
+
+// ═══════════════════════════════════════════════
+// MY FLIGHTS TAB
+// ═══════════════════════════════════════════════
+function renderMyFlights() {
+  const el=document.getElementById('main');
+  if(!el||S.tab!=='flights') return;
+  el.innerHTML=buildMyFlights();
+  if(S.expandedSaved) {
+    setTimeout(()=>{
+      const sf=S.saved.find(s=>s.id===S.expandedSaved);
+      if(sf?.flight) postRenderCard(sf.flight,`sf_map_${sf.id.replace(/\W/g,'')}`);
+    },80);
+  }
+}
+
+function buildMyFlights() {
+  let h=`<div class="tab-header"><div class="th-left"><div class="th-title">My Flights</div><div class="th-sub">${S.saved.length} tracked flight${S.saved.length!==1?'s':''}</div></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-sec" onclick="refreshSaved()">↻ Refresh All</button>
+    </div></div>`;
+  if(!S.saved.length) return h+`<div class="empty-state"><div class="es-icon">📋</div><div class="es-title">No saved flights</div><div class="es-sub">Search for a flight and tap Save to track it here with auto-refresh every 2 minutes</div></div>`;
+  h+=`<div class="flights-list">`;
+  S.saved.forEach(sf=>{
+    const f=sf.flight||{};
+    const dep=f.departure||{}, arr=f.arrival||{};
+    const depSched=fmtTime(dep.scheduledTime?.local||dep.scheduledTime?.utc);
+    const arrSched=fmtTime(arr.scheduledTime?.local||arr.scheduledTime?.utc);
+    const al=getAirlineInfo(f);
+    const status=getStatus(f);
+    const isOpen=S.expandedSaved===sf.id;
+    const mapId=`sf_map_${sf.id.replace(/\W/g,'')}`;
+    h+=`<div>
+      <div class="sf-item" onclick="toggleExpanded('${sf.id}')">
+        <div class="sf-badge">${al.emoji}</div>
+        <div class="sf-route">
+          <div class="sf-num">${sf.number} ${pillHtml(status.cls,status.lbl)}</div>
+          <div class="sf-apts">${sf.dep} → ${sf.arr}</div>
+          <div class="sf-date">${sf.depDate?fmtDate(sf.depDate):''}</div>
+        </div>
+        <div class="sf-time">
+          <div class="sf-dep">${depSched}</div>
+          <div class="sf-arr">→ ${arrSched}</div>
+        </div>
+        <button class="sf-del" onclick="event.stopPropagation();unsaveFlight('${sf.id}')">✕</button>
+      </div>
+      ${isOpen&&f.number?`<div class="expanded-card">${renderFlightCard(f,{mapId,noSave:true,showRemove:false})}</div>`:''}
+    </div>`;
+  });
+  h+=`</div><div class="refresh-note">Auto-refreshes every 2 min${S.saved.length?` · Last: ${formatLastRefresh()}`:''}${S.notif?' · Notifications ON':''}</div>`;
+  return h;
+}
+
+function toggleExpanded(id) {
+  S.expandedSaved=S.expandedSaved===id?null:id;
+  renderMyFlights();
+}
+
+function formatLastRefresh() {
+  const last=Math.max(...S.saved.map(s=>s.lastRefresh||0));
+  if(!last) return 'never';
+  const mins=Math.round((Date.now()-last)/60000);
+  if(mins<1) return 'just now';
+  return `${mins}m ago`;
+}
+
+// ═══════════════════════════════════════════════
+// HISTORY TAB
+// ═══════════════════════════════════════════════
+function renderHistory() {
+  const totalFlights=S.hist.length;
+  const totalMins=S.hist.reduce((a,h)=>a+(h.durationMins||0),0);
+  const totalKm=S.hist.reduce((a,h)=>a+(h.km||0),0);
+  const airports=new Set(S.hist.flatMap(h=>[h.dep,h.arr]).filter(Boolean));
+  const countries=new Set();
+  airports.forEach(iata=>{ const a=getAptInfo(iata); if(a?.co) countries.add(a.co); });
+
+  let h=`<div class="tab-header"><div class="th-left"><div class="th-title">Flight History</div><div class="th-sub">Your personal travel log</div></div>
+    <button class="btn btn-sec" onclick="if(confirm('Clear all history?')){S.hist=[];persist();renderTab()}">Clear</button></div>`;
+
+  h+=`<div class="hist-summary">
+    <div class="hs-stat"><div class="hs-num">${totalFlights}</div><div class="hs-lbl">Flights</div></div>
+    <div class="hs-stat"><div class="hs-num accent">${fmtDur(totalMins)}</div><div class="hs-lbl">In the air</div></div>
+    <div class="hs-stat"><div class="hs-num">${distStr(totalKm)}</div><div class="hs-lbl">Distance</div></div>
+    <div class="hs-stat"><div class="hs-num">${airports.size}</div><div class="hs-lbl">Airports</div></div>
+    <div class="hs-stat"><div class="hs-num accent">${countries.size}</div><div class="hs-lbl">Countries</div></div>
+  </div>`;
+
+  if(!S.hist.length) return h+`<div class="empty-state"><div class="es-icon">🕐</div><div class="es-title">No history yet</div><div class="es-sub">Track a flight and tap "Add to History" to log it here</div></div>`;
+
+  h+=`<div class="hist-list">`;
+  S.hist.forEach((entry,i)=>{
+    h+=`<div class="hi">
+      <div class="hi-date">${entry.date?fmtDate(entry.date).replace(/, \d{4}/,''):''}</div>
+      <div>
+        <div class="hi-route">${entry.dep} → ${entry.arr}</div>
+        <div class="hi-aline">${entry.number} · ${entry.airline}</div>
+      </div>
+      <div class="hi-meta">
+        ${entry.durationMins?fmtDur(entry.durationMins):'—'}
+        ${entry.km?`<span>${distStr(entry.km)}</span>`:''}
+      </div>
+      <button class="hi-del" onclick="removeHistory(${i})">✕</button>
+    </div>`;
+  });
+  h+=`</div>`;
+  return h;
+}
+
+// ═══════════════════════════════════════════════
+// STATS TAB
+// ═══════════════════════════════════════════════
+function renderStats() {
+  const hist=S.hist;
+  const totalFlights=hist.length;
+  const totalMins=hist.reduce((a,h)=>a+(h.durationMins||0),0);
+  const totalKm=hist.reduce((a,h)=>a+(h.km||0),0);
+  const airports=new Set(hist.flatMap(h=>[h.dep,h.arr]).filter(Boolean));
+  const countries=new Set();
+  airports.forEach(iata=>{ const a=getAptInfo(iata); if(a?.co) countries.add(a.co); });
+
+  // Top routes
+  const routes={};
+  hist.forEach(h=>{ if(h.dep&&h.arr) { const k=`${h.dep}→${h.arr}`; routes[k]=(routes[k]||0)+1; } });
+  const topRoutes=Object.entries(routes).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  const maxRoute=topRoutes[0]?.[1]||1;
+
+  // Top airlines
+  const airlines={};
+  hist.forEach(h=>{ if(h.airline) airlines[h.airline]=(airlines[h.airline]||0)+1; });
+  const topAirlines=Object.entries(airlines).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  const maxAir=topAirlines[0]?.[1]||1;
+
+  // Monthly chart
+  const months={};
+  hist.forEach(h=>{ const m=h.date?.substring(0,7); if(m) months[m]=(months[m]||0)+1; });
+  const monthEntries=Object.entries(months).sort().slice(-12);
+  const maxM=Math.max(...monthEntries.map(e=>e[1]),1);
+  const chartW=600,chartH=100;
+  const bw=monthEntries.length?Math.floor(chartW/monthEntries.length)-4:20;
+  const barsHtml=monthEntries.map(([m,cnt],i)=>{
+    const bh=Math.floor((cnt/maxM)*76);
+    const x=i*(chartW/monthEntries.length);
+    return `<rect x="${x+2}" y="${chartH-bh-20}" width="${bw}" height="${bh}" rx="3" fill="#4a80ff" opacity="0.75"/>
+      <text x="${x+bw/2+2}" y="${chartH-4}" text-anchor="middle" font-size="9" fill="#4a5578">${m.substring(5)}</text>
+      <text x="${x+bw/2+2}" y="${chartH-bh-24}" text-anchor="middle" font-size="10" fill="#9aa5c8">${cnt}</text>`;
+  }).join('');
+
+  let h=`<div class="tab-header"><div class="th-left"><div class="th-title">Stats</div><div class="th-sub">Your flight statistics</div></div></div>`;
+
+  h+=`<div class="stats-big">
+    <div class="stat-card"><div class="stat-num">${totalFlights}</div><div class="stat-lbl">Total Flights</div></div>
+    <div class="stat-card"><div class="stat-num accent">${totalMins?fmtDur(totalMins):'0h'}</div><div class="stat-lbl">In the Air</div></div>
+    <div class="stat-card"><div class="stat-num">${distStr(totalKm)||'0 km'}</div><div class="stat-lbl">Distance</div></div>
+    <div class="stat-card"><div class="stat-num">${airports.size}</div><div class="stat-lbl">Airports</div></div>
+    <div class="stat-card"><div class="stat-num green">${countries.size}</div><div class="stat-lbl">Countries</div></div>
+  </div>`;
+
+  if(!totalFlights) return h+`<div class="empty-state"><div class="es-icon">📊</div><div class="es-title">No stats yet</div><div class="es-sub">Add flights to History to see your personal aviation statistics</div></div>`;
+
+  h+=`<div class="stats-grid">
+    <div class="stats-card">
+      <div class="sct">Top Routes</div>
+      <div class="top-list">${topRoutes.length?topRoutes.map(([r,cnt],i)=>`<div class="top-item"><div class="top-rank">#${i+1}</div><div class="top-lbl">${r}</div><div class="top-bw"><div class="top-b" style="width:${(cnt/maxRoute*100)}%"></div></div><div class="top-cnt">${cnt}</div></div>`).join(''):'<div class="no-data">No data</div>'}</div>
+    </div>
+    <div class="stats-card">
+      <div class="sct">Top Airlines</div>
+      <div class="top-list">${topAirlines.length?topAirlines.map(([a,cnt],i)=>`<div class="top-item"><div class="top-rank">#${i+1}</div><div class="top-lbl">${a}</div><div class="top-bw"><div class="top-b" style="width:${(cnt/maxAir*100)}%"></div></div><div class="top-cnt">${cnt}</div></div>`).join(''):'<div class="no-data">No data</div>'}</div>
+    </div>
+    <div class="stats-card full">
+      <div class="sct">Flights per Month</div>
+      ${monthEntries.length?`<div class="monthly-chart"><svg viewBox="0 0 ${chartW} ${chartH}" xmlns="http://www.w3.org/2000/svg">${barsHtml}</svg></div>`:'<div class="no-data">No data</div>'}
+    </div>
+    <div class="stats-card full">
+      <div class="sct">Visited Airports</div>
+      <div class="stats-map" id="stats-map-el"></div>
+    </div>
+  </div>`;
+
+  return h;
+}
+
+// ═══════════════════════════════════════════════
+// ROUTING
+// ═══════════════════════════════════════════════
+function setTab(tab) {
+  S.tab=tab;
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+  destroyFlightMap();
+  if(S.statsMap) { try{S.statsMap.remove();}catch{} S.statsMap=null; }
+  S.expandedSaved=null;
+  renderTab();
+}
+
+function renderTab() {
+  const el=document.getElementById('main');
+  if(!el) return;
+  switch(S.tab) {
+    case 'search': el.innerHTML=renderSearch(); break;
+    case 'flights': el.innerHTML=buildMyFlights(); if(S.expandedSaved){const sf=S.saved.find(s=>s.id===S.expandedSaved);if(sf?.flight)setTimeout(()=>postRenderCard(sf.flight,`sf_map_${sf.id.replace(/\W/g,'')}`),80);} break;
+    case 'history': el.innerHTML=renderHistory(); break;
+    case 'stats': el.innerHTML=renderStats(); setTimeout(()=>initStatsMap(),80); break;
+  }
+}
+
+// ═══════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════
+document.addEventListener('DOMContentLoaded',()=>{
+  // Restore settings UI
+  document.getElementById('apiKey').value=S.key;
+  document.getElementById('seg-km')?.classList.toggle('active',S.units==='km');
+  document.getElementById('seg-mi')?.classList.toggle('active',S.units==='mi');
+  document.getElementById('seg-c')?.classList.toggle('active',S.temp==='c');
+  document.getElementById('seg-f')?.classList.toggle('active',S.temp==='f');
+  if(S.notif||Notification?.permission==='granted') {
+    S.notif=true;
+    document.getElementById('notifGrantBtn')?.classList.add('granted');
+    updateNotifBtn();
+  }
+  updateBadge();
+  renderTab();
+  startRefresh();
+
+  // Show settings if no key
+  if(!S.key) {
+    setTimeout(()=>document.getElementById('settingsPanel').classList.remove('hidden'),400);
+  }
+});
+</script>
+</body>
+</html>
